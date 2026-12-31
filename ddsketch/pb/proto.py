@@ -57,44 +57,52 @@ class StoreProto:
     """Currently only supports DenseStore"""
 
     @classmethod
-    def to_proto(cls, store):
+    def to_proto(cls, store, index_shift=0):
         """serialize to protobuf"""
         return pb.Store(
-            contiguousBinCounts=store.bins, contiguousBinIndexOffset=store.offset
+            contiguousBinCounts=store.bins,
+            contiguousBinIndexOffset=store.offset + (index_shift if store.bins else 0),
         )
 
     @classmethod
-    def from_proto(cls, proto):
+    def from_proto(cls, proto, index_shift=0):
         """deserialize from protobuf"""
         store = DenseStore()
-        index = proto.contiguousBinIndexOffset
+        index = proto.contiguousBinIndexOffset + index_shift
         store.offset = index
         for count in proto.contiguousBinCounts:
             store.add(index, count)
             index += 1
+        # The two encodings are additive, even when their indexes overlap.
+        for key, count in proto.binCounts.items():
+            store.add(key + index_shift, count)
         return store
 
 
 class DDSketchProto:
     @classmethod
-    def to_proto(self, ddsketch):
-        """serialize to protobuf"""
+    def to_proto(cls, ddsketch, *, use_floor_indices=False):
+        """Serialize for Python, or use floor-based bin indexes for Go and Java."""
+        # Shift the bins, not the mapping, so the receiver can merge the
+        # result with sketches created locally using the same mapping.
+        shift = -1 if use_floor_indices else 0
         return pb.DDSketch(
             mapping=KeyMappingProto.to_proto(ddsketch._mapping),
-            positiveValues=StoreProto.to_proto(ddsketch._store),
-            negativeValues=StoreProto.to_proto(ddsketch._negative_store),
+            positiveValues=StoreProto.to_proto(ddsketch._store, shift),
+            negativeValues=StoreProto.to_proto(ddsketch._negative_store, shift),
             zeroCount=ddsketch._zero_count,
         )
 
     @classmethod
-    def from_proto(cls, proto):
-        """deserialize from protobuf
+    def from_proto(cls, proto, *, use_floor_indices=False):
+        """Deserialize a sketch. Set use_floor_indices for Go or Java data.
 
         N.B., The current protobuf loses any min/max/sum/avg information.
         """
         mapping = KeyMappingProto.from_proto(proto.mapping)
-        negative_store = StoreProto.from_proto(proto.negativeValues)
-        store = StoreProto.from_proto(proto.positiveValues)
+        shift = 1 if use_floor_indices else 0
+        negative_store = StoreProto.from_proto(proto.negativeValues, shift)
+        store = StoreProto.from_proto(proto.positiveValues, shift)
         zero_count = proto.zeroCount
         return BaseDDSketch(
             mapping=mapping,

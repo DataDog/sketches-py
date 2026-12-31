@@ -1,0 +1,10 @@
+---
+features:
+  - |
+    Add a ``use_floor_indices`` option for exchanging DDSketch protobufs
+    with floor-based implementations. Python's default index convention
+    stays the same.
+fixes:
+  - |
+    Include sparse protobuf bin counts when decoding a sketch, adding
+    them to any overlapping contiguous counts.

@@ -116,6 +116,24 @@ Lint the code with [flake8](https://flake8.pycqa.org/en/latest/):
 
 The protobuf is stored in the go repository: https://github.com/DataDog/sketches-go/blob/master/ddsketch/pb/ddsketch.proto
 
+Python uses ceiling-based bin indexes. When exchanging sketches with the
+floor-based Go or Java implementations, opt in on the Python side:
+
+```python
+from ddsketch.pb.proto import DDSketchProto
+
+# Send to a floor-based reader.
+message = DDSketchProto.to_proto(sketch, use_floor_indices=True)
+
+# Read a message from a floor-based writer.
+sketch = DDSketchProto.from_proto(message, use_floor_indices=True)
+```
+
+The protobuf does not identify the convention. Leave the option off for
+existing Python data. It translates the indexes of both positive and negative
+bins without changing the mapping or the zero count. Each implementation
+still applies its own quantile rank rules.
+
 Install the minimum required protoc and generate the Python code:
 
 ```sh
